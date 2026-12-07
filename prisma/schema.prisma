@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CITIZEN
+  CSC_OPERATOR
+  PANCHAYAT_ADMIN
+  DISTRICT_ADMIN
+  SUPER_ADMIN
+}
+
+enum ScamRisk {
+  LOW_CONCERN
+  NEEDS_VERIFICATION
+  HIGH_RISK
+}
+
+enum AssistanceStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  MORE_INFO_REQUIRED
+  IN_PROGRESS
+  COMPLETED
+  CLOSED
+}
+
+enum AssistanceCategory {
+  GOVERNMENT_SCHEME
+  DOCUMENT_HELP
+  CYBER_FRAUD
+  GENERAL_DIGITAL_HELP
+  OTHER
+}
+
+model User {
+  id           String             @id @default(cuid())
+  name         String
+  phone        String             @unique
+  email        String?            @unique
+  passwordHash String
+  role         UserRole           @default(CITIZEN)
+  panchayatId  String?
+  panchayat    Panchayat?         @relation(fields: [panchayatId], references: [id])
+  scamReports  ScamReport[]
+  requests     AssistanceRequest[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([panchayatId, role])
+}
+
+model Panchayat {
+  id        String   @id @default(cuid())
+  name      String
+  block     String?
+  district  String
+  state     String   @default("West Bengal")
+  users     User[]
+  villages  Village[]
+  createdAt DateTime @default(now())
+
+  @@index([district, block])
+}
+
+model Village {
+  id          String    @id @default(cuid())
+  name        String
+  panchayatId String
+  panchayat   Panchayat @relation(fields: [panchayatId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([name, panchayatId])
+}
+
+model Scheme {
+  id                String           @id @default(cuid())
+  slug              String           @unique
+  name              String
+  description       String
+  department        String?
+  level             String           // CENTRAL or STATE
+  category          String
+  eligibility       Json
+  benefits          Json?
+  applicationSteps  Json
+  officialUrl       String
+  sourceUrl         String
+  lastVerifiedAt    DateTime?
+  isPublished       Boolean          @default(false)
+  documents         SchemeDocument[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([category, isPublished])
+  @@index([level, isPublished])
+}
+
+model SchemeDocument {
+  id          String   @id @default(cuid())
+  schemeId    String
+  scheme      Scheme   @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  isMandatory Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@unique([schemeId, name])
+}
+
+model ScamReport {
+  id              String    @id @default(cuid())
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  inputType       String
+  originalText    String?   @db.Text
+  submittedUrl    String?
+  risk            ScamRisk
+  score           Int
+  indicators      Json
+  explanation     String    @db.Text
+  recommendedNext Json
+  language        String    @default("bn")
+  createdAt       DateTime  @default(now())
+
+  @@index([risk, createdAt])
+}
+
+model AssistanceRequest {
+  id          String             @id @default(cuid())
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    AssistanceCategory
+  subject     String
+  description String             @db.Text
+  status      AssistanceStatus   @default(SUBMITTED)
+  operatorNote String?           @db.Text
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, category])
+}
